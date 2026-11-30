@@ -294,11 +294,11 @@ class AdminProductController extends Controller
             'weight' => 'nullable|numeric|min:0',
             'stock' => 'required|integer|min:0',
             'stock_alert' => 'required|integer|min:0',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
             'is_active' => 'boolean',
             'conversion_units' => 'nullable|array',
             'conversion_units.*.unit' => 'required|string|max:20',
-            'conversion_units.*.conversion_value' => 'required|integer|min:1',
+            'conversion_units.*.conversion_value' => 'required|numeric|min:1',
             'conversion_units.*.price' => 'required|numeric|min:0',
         ]);
 
@@ -335,12 +335,19 @@ class AdminProductController extends Controller
             $validated['slug'] = $originalSlug . '-' . $counter++;
         }
 
-        if ($request->hasFile('image')) {
-            $validated['image'] = $request->file('image')->store('products', 'public');
-        }
+        $imagePath = null;
 
         try {
             DB::beginTransaction();
+
+            if ($request->hasFile('image')) {
+                $imagePath = $request->file('image')->store('products', 'public');
+                if (!$imagePath) {
+                    throw new \RuntimeException('Gagal menyimpan gambar produk.');
+                }
+
+                $validated['image'] = $imagePath;
+            }
 
             $product = Product::create($validated);
 
@@ -351,7 +358,7 @@ class AdminProductController extends Controller
                     if (!empty($cu['unit']) && !empty($cu['conversion_value']) && isset($cu['price'])) {
                         $product->productUnits()->create([
                             'unit' => $cu['unit'],
-                            'conversion_value' => (int) $cu['conversion_value'],
+                            'conversion_value' => $cu['conversion_value'],
                             'price' => $cu['price'],
                         ]);
                     }
@@ -364,6 +371,9 @@ class AdminProductController extends Controller
                 ->with('success', 'Produk berhasil ditambahkan!');
         } catch (QueryException $e) {
             DB::rollBack();
+            if ($imagePath) {
+                Storage::disk('public')->delete($imagePath);
+            }
             if ($e->getCode() == 23000 && str_contains($e->getMessage(), 'product_units')) {
                 return redirect()->back()
                     ->withInput()
@@ -374,6 +384,9 @@ class AdminProductController extends Controller
                 ->with('error', 'Terjadi kesalahan database. Silakan coba lagi.');
         } catch (\Exception $e) {
             DB::rollBack();
+            if ($imagePath) {
+                Storage::disk('public')->delete($imagePath);
+            }
             return redirect()->back()
                 ->withInput()
                 ->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
@@ -403,11 +416,11 @@ class AdminProductController extends Controller
             'weight' => 'nullable|numeric|min:0',
             'stock' => 'required|integer|min:0',
             'stock_alert' => 'required|integer|min:0',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
             'is_active' => 'boolean',
             'conversion_units' => 'nullable|array',
             'conversion_units.*.unit' => 'required|string|max:20',
-            'conversion_units.*.conversion_value' => 'required|integer|min:1',
+            'conversion_units.*.conversion_value' => 'required|numeric|min:1',
             'conversion_units.*.price' => 'required|numeric|min:0',
         ]);
 
@@ -444,15 +457,20 @@ class AdminProductController extends Controller
             $validated['slug'] = $originalSlug . '-' . $counter++;
         }
 
-        if ($request->hasFile('image')) {
-            if ($product->image) {
-                Storage::disk('public')->delete($product->image);
-            }
-            $validated['image'] = $request->file('image')->store('products', 'public');
-        }
+        $oldImagePath = $product->image;
+        $newImagePath = null;
 
         try {
             DB::beginTransaction();
+
+            if ($request->hasFile('image')) {
+                $newImagePath = $request->file('image')->store('products', 'public');
+                if (!$newImagePath) {
+                    throw new \RuntimeException('Gagal menyimpan gambar produk.');
+                }
+
+                $validated['image'] = $newImagePath;
+            }
 
             $product->update($validated);
 
@@ -464,7 +482,7 @@ class AdminProductController extends Controller
                     if (!empty($cu['unit']) && !empty($cu['conversion_value']) && isset($cu['price'])) {
                         $product->productUnits()->create([
                             'unit' => $cu['unit'],
-                            'conversion_value' => (int) $cu['conversion_value'],
+                            'conversion_value' => $cu['conversion_value'],
                             'price' => $cu['price'],
                         ]);
                     }
@@ -472,11 +490,11 @@ class AdminProductController extends Controller
             }
 
             DB::commit();
-
-            return redirect()->route('admin.products.index')
-                ->with('success', 'Produk berhasil diperbarui!');
         } catch (QueryException $e) {
             DB::rollBack();
+            if ($newImagePath) {
+                Storage::disk('public')->delete($newImagePath);
+            }
             if ($e->getCode() == 23000 && str_contains($e->getMessage(), 'product_units')) {
                 return redirect()->back()
                     ->withInput()
@@ -487,10 +505,20 @@ class AdminProductController extends Controller
                 ->with('error', 'Terjadi kesalahan database. Silakan coba lagi.');
         } catch (\Exception $e) {
             DB::rollBack();
+            if ($newImagePath) {
+                Storage::disk('public')->delete($newImagePath);
+            }
             return redirect()->back()
                 ->withInput()
                 ->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
         }
+
+        if ($newImagePath && $oldImagePath) {
+            Storage::disk('public')->delete($oldImagePath);
+        }
+
+        return redirect()->route('admin.products.index')
+            ->with('success', 'Produk berhasil diperbarui!');
     }
 
     public function exportPriceTemplate(Request $request)
