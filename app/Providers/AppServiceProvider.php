@@ -13,6 +13,11 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Fix Maatwebsite Excel 500 error on shared hosting (open_basedir / sys_get_temp_dir)
+        if (config('excel.temporary_files.local_path') === null) {
+            config(['excel.temporary_files.local_path' => storage_path('framework/cache/laravel-excel')]);
+        }
+
         // Set timezone WIB
         date_default_timezone_set('Asia/Jakarta');
         // Share data ke admin views

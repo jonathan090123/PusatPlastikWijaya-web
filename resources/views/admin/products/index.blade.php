@@ -23,11 +23,7 @@
 
         <form id="importFormHeader" action="{{ route('admin.products.importPriceUpdates') }}" method="POST" enctype="multipart/form-data" style="margin:0;">
             @csrf
-<<<<<<< HEAD
             <input type="file" id="priceFileHeader" name="file" accept=".csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;">
-=======
-            <input type="file" id="priceFileHeader" name="file" accept=".xlsx,.xls,.csv,text/csv" style="display:none;">
->>>>>>> a05f11d23a2f3d98632c8fcf6094a28050d655a7
             <button type="button" id="importBtnHeader" class="header-btn header-import">
                 <i class="fas fa-upload"></i> Import Produk
             </button>
@@ -49,14 +45,10 @@
                                     @if(!empty($item['updates']) || !empty($item['before']))
                                         <div style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem; margin-top:0.35rem; flex-wrap:wrap;">
                                             <span style="font-size:0.72rem; color:var(--gray-500);">{{ isset($item['count']) ? $item['count'] . ' item' : '1 item' }}</span>
-                                            <form action="{{ route('admin.products.undoFileHistory') }}" method="POST" class="undo-history-form" style="margin:0;">
+                                            <form action="{{ route('admin.products.undoFileHistory') }}" method="POST" style="margin:0;">
                                                 @csrf
                                                 <input type="hidden" name="history_id" value="{{ $item['id'] }}">
-<<<<<<< HEAD
                                                 <button type="submit" class="btn btn-sm btn-outline-secondary undo-file-btn" data-filename="{{ $item['filename'] }}" style="padding:0.2rem 0.5rem; font-size:0.75rem;">
-=======
-                                                <button type="submit" class="btn btn-sm btn-outline-secondary undo-history-btn" data-name="{{ $item['filename'] }}" style="padding:0.2rem 0.5rem; font-size:0.75rem;">
->>>>>>> a05f11d23a2f3d98632c8fcf6094a28050d655a7
                                                     <i class="fas fa-undo"></i> Undo
                                                 </button>
                                             </form>
@@ -75,14 +67,11 @@
     </div>
 </div>
 
-<<<<<<< HEAD
 {{-- Info Text --}}
 <div style="font-size:0.85rem; color:var(--gray-600); margin-bottom:1rem; padding:0 0.5rem;">
     <i class="fas fa-info-circle"></i> Export menggunakan <strong>.xlsx</strong>; import mendukung <strong>.csv</strong>, <strong>.xlsx</strong>, dan <strong>.xls</strong>. Untuk export seluruh produk di kategori tertentu, pilih kategori di filter yang sesuai.
 </div>
 
-=======
->>>>>>> a05f11d23a2f3d98632c8fcf6094a28050d655a7
 {{-- Filters --}}
 <div class="card" style="margin-bottom: 1.5rem;">
     <div class="card-body" style="padding: 0.75rem 1.25rem;">
@@ -121,7 +110,7 @@
 
 <!-- Import form moved to header for cleaner layout -->
 
-<div class="card" id="productListCard">
+<div class="card">
     {{-- Bulk Action Bar --}}
     <div id="bulkBar" style="display:none; background:#1e40af; color:#fff; padding:0.65rem 1.25rem; border-radius:var(--radius-md) var(--radius-md) 0 0; display:none; align-items:center; gap:1rem; flex-wrap:wrap;">
         <span id="bulkCount" style="font-weight:700; font-size:0.9rem;">0 produk dipilih</span>
@@ -326,6 +315,14 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
+document.querySelectorAll('.product-row').forEach(row => {
+    row.addEventListener('click', function(e) {
+        // Prevent navigation if clicking on buttons, forms, or anything with onclick
+        if (e.target.closest('button, a, form, .toggle-active, .delete-btn, [onclick]')) return;
+        window.location = this.dataset.url;
+    });
+});
+
 function openImgPreview(img) {
     if (img.classList.contains('img-zoomed')) return;
     img.classList.add('img-zoomed');
@@ -337,12 +334,43 @@ function openImgPreview(img) {
     }, 0);
 }
 
+document.querySelectorAll('.toggle-active').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const url = this.dataset.url;
+        const button = this;
+
+        fetch(url, {
+            method: 'PATCH',
+            headers: {
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                if (data.is_active) {
+                    button.className = 'btn btn-sm btn-success toggle-active';
+                    button.innerHTML = '<i class="fas fa-check"></i> Aktif';
+                } else {
+                    button.className = 'btn btn-sm btn-secondary toggle-active';
+                    button.innerHTML = '<i class="fas fa-times"></i> Nonaktif';
+                }
+            }
+        });
+    });
+});
+
 // Bulk Select
-var STORAGE_KEY = 'adminProductSelectedIds';
+const bulkBar    = document.getElementById('bulkBar');
+const bulkCount  = document.getElementById('bulkCount');
+const selectAll  = document.getElementById('selectAll');
+const STORAGE_KEY = 'adminProductSelectedIds';
 
 function getStoredSelectedIds() {
     try {
-        var raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(STORAGE_KEY);
         return raw ? JSON.parse(raw) : [];
     } catch (e) {
         return [];
@@ -353,197 +381,81 @@ function setStoredSelectedIds(ids) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
 }
 
+function syncSelectionFromStorage() {
+    const selectedIds = getStoredSelectedIds();
+    const checkboxes = document.querySelectorAll('.row-check');
+
+    checkboxes.forEach(cb => {
+        cb.checked = selectedIds.includes(cb.value);
+    });
+
+    updateBulkBar();
+}
+
 function getChecked() {
     return getStoredSelectedIds();
 }
 
 function updateBulkBar() {
-    var bulkBar = document.getElementById('bulkBar');
-    var bulkCount = document.getElementById('bulkCount');
-    if (!bulkBar || !bulkCount) return;
-    var ids = getChecked();
-    var visibleCheckboxes = [].slice.call(document.querySelectorAll('.row-check'));
+    const ids = getChecked();
+    const visibleCheckboxes = [...document.querySelectorAll('.row-check')];
+
     if (ids.length > 0) {
         bulkBar.style.display = 'flex';
         bulkCount.textContent = ids.length + ' produk dipilih';
     } else {
         bulkBar.style.display = 'none';
     }
-    var selectAll = document.getElementById('selectAll');
+
     if (selectAll) {
-        var checkedVisible = visibleCheckboxes.filter(function(c) { return c.checked; }).length;
+        const checkedVisible = visibleCheckboxes.filter(c => c.checked).length;
         selectAll.indeterminate = checkedVisible > 0 && checkedVisible < visibleCheckboxes.length;
         selectAll.checked = visibleCheckboxes.length > 0 && checkedVisible === visibleCheckboxes.length;
     }
 }
 
-function syncSelectionFromStorage() {
-    var selectedIds = getStoredSelectedIds();
-    document.querySelectorAll('.row-check').forEach(function(cb) {
-        cb.checked = selectedIds.indexOf(cb.value) >= 0;
-    });
-    updateBulkBar();
-}
-
 function clearSelection() {
     setStoredSelectedIds([]);
-    document.querySelectorAll('.row-check').forEach(function(c) { c.checked = false; });
+    document.querySelectorAll('.row-check').forEach(c => c.checked = false);
+    selectAll.checked = false;
     updateBulkBar();
 }
 
-// ===== AJAX live list =====
-var productSearchInput = document.getElementById('productSearch');
-var productListCard = document.getElementById('productListCard');
-
-function listSelectVal(name) {
-    var el = document.querySelector('select[name="' + name + '"]');
-    return el ? el.value : '';
-}
-
-function buildListUrl() {
-    var url = new URL(window.location.origin + window.location.pathname);
-    var search = productSearchInput ? productSearchInput.value.trim() : '';
-    if (search) { url.searchParams.set('search', search); } else { url.searchParams.delete('search'); }
-    var category = listSelectVal('category');
-    if (category) { url.searchParams.set('category', category); } else { url.searchParams.delete('category'); }
-    var status = listSelectVal('status');
-    if (status) { url.searchParams.set('status', status); } else { url.searchParams.delete('status'); }
-    var sort = listSelectVal('sort');
-    if (sort) { url.searchParams.set('sort', sort); } else { url.searchParams.delete('sort'); }
-    url.searchParams.delete('page');
-    return url;
-}
-
-function loadList(url) {
-    return fetch(url.toString(), {
-        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-    })
-    .then(function(res) {
-        if (!res.ok) throw new Error('Gagal memuat data');
-        return res.text();
-    })
-    .then(function(html) {
-        var wrapper = document.createElement('div');
-        wrapper.innerHTML = html;
-        var replacement = wrapper.querySelector('#productListCard');
-        if (!replacement) throw new Error('Konten tidak ditemukan');
-        productListCard.outerHTML = replacement.outerHTML;
-        productListCard = document.getElementById('productListCard');
-        bindTableEvents();
-    });
-}
-
-function refreshList() {
-    var url = buildListUrl();
-    updateFilterButtons();
-    loadList(url).catch(function() {
-        window.location.href = url.toString();
-    });
-}
-
-function updateFilterButtons() {
-    var hasFilter = !!(productSearchInput && productSearchInput.value.trim())
-        || !!listSelectVal('category')
-        || !!listSelectVal('status');
-    var resetLink = productSearchInput ? productSearchInput.closest('form').querySelector('a.btn-secondary') : null;
-    if (resetLink) {
-        resetLink.style.display = hasFilter ? '' : 'none';
-    }
-}
-
-// ===== Bind ulang event tabel (dipanggil ulang tiap selesai AJAX) =====
-function bindTableEvents() {
-    document.querySelectorAll('.product-row').forEach(function(row) {
-        if (row.dataset.bound) return;
-        row.dataset.bound = '1';
-        row.addEventListener('click', function(e) {
-            if (e.target.closest('button, a, form, .toggle-active, .delete-btn, [onclick]')) return;
-            window.location = this.dataset.url;
-        });
-    });
-
-    document.querySelectorAll('.toggle-active').forEach(function(btn) {
-        if (btn.dataset.bound) return;
-        btn.dataset.bound = '1';
-        btn.addEventListener('click', function() {
-            var url = this.dataset.url;
-            var button = this;
-            fetch(url, {
-                method: 'PATCH',
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                    'Accept': 'application/json',
-                    'Content-Type': 'application/json',
-                }
-            })
-            .then(function(res) { return res.json(); })
-            .then(function(data) {
-                if (data.success) {
-                    if (data.is_active) {
-                        button.className = 'btn btn-sm btn-success toggle-active';
-                        button.innerHTML = '<i class="fas fa-check"></i> Aktif';
-                    } else {
-                        button.className = 'btn btn-sm btn-secondary toggle-active';
-                        button.innerHTML = '<i class="fas fa-times"></i> Nonaktif';
-                    }
-                }
-            });
-        });
-    });
-
-    var selectAll = document.getElementById('selectAll');
-    if (selectAll && !selectAll.dataset.bound) {
-        selectAll.dataset.bound = '1';
-        selectAll.addEventListener('change', function() {
-            var visibleCheckboxes = document.querySelectorAll('.row-check');
-            var selectedIds = getStoredSelectedIds();
-            visibleCheckboxes.forEach(function(c) {
-                c.checked = this.checked;
-                var id = c.value;
-                var idx = selectedIds.indexOf(id);
-                if (this.checked) {
-                    if (idx < 0) selectedIds.push(id);
-                } else if (idx >= 0) {
-                    selectedIds.splice(idx, 1);
-                }
-            }, this);
-            setStoredSelectedIds(selectedIds);
-            updateBulkBar();
-        });
-    }
-
-    document.querySelectorAll('.row-check').forEach(function(c) {
-        if (c.dataset.bound) return;
-        c.dataset.bound = '1';
-        c.addEventListener('change', function() {
-            var id = this.value;
-            var selectedIds = getStoredSelectedIds();
-            var idx = selectedIds.indexOf(id);
+if (selectAll) {
+    selectAll.addEventListener('change', function() {
+        const visibleCheckboxes = document.querySelectorAll('.row-check');
+        const selectedIds = getStoredSelectedIds();
+        visibleCheckboxes.forEach(c => {
+            c.checked = this.checked;
+            const id = c.value;
             if (this.checked) {
-                if (idx < 0) selectedIds.push(id);
-            } else if (idx >= 0) {
-                selectedIds.splice(idx, 1);
+                if (!selectedIds.includes(id)) selectedIds.push(id);
+            } else {
+                const index = selectedIds.indexOf(id);
+                if (index >= 0) selectedIds.splice(index, 1);
             }
-            setStoredSelectedIds(selectedIds);
-            updateBulkBar();
         });
+        setStoredSelectedIds(selectedIds);
+        updateBulkBar();
     });
-
-    var card = document.getElementById('productListCard');
-    if (card && !card.dataset.pageBound) {
-        card.dataset.pageBound = '1';
-        card.addEventListener('click', function(e) {
-            var link = e.target.closest('.pagination a');
-            if (!link) return;
-            e.preventDefault();
-            loadList(link.href).catch(function() {
-                window.location.href = link.href;
-            });
-        });
-    }
-
-    syncSelectionFromStorage();
 }
+
+document.querySelectorAll('.row-check').forEach(c => {
+    c.addEventListener('change', function() {
+        const id = this.value;
+        const selectedIds = getStoredSelectedIds();
+        if (this.checked) {
+            if (!selectedIds.includes(id)) selectedIds.push(id);
+        } else {
+            const index = selectedIds.indexOf(id);
+            if (index >= 0) selectedIds.splice(index, 1);
+        }
+        setStoredSelectedIds(selectedIds);
+        updateBulkBar();
+    });
+});
+
+syncSelectionFromStorage();
 
 function bulkDelete() {
     const ids = getChecked();
@@ -636,58 +548,28 @@ document.addEventListener('click', function(e) {
     );
 });
 
-// ===== Search / filter (AJAX, tanpa reload halaman) =====
+// Live search dengan debounce 400ms
 (function() {
-    if (!productSearchInput || !productListCard) return;
-
+    var searchInput = document.getElementById('productSearch');
+    if (!searchInput) return;
     var timer;
-    productSearchInput.addEventListener('input', function() {
+    searchInput.addEventListener('input', function() {
         clearTimeout(timer);
-        timer = setTimeout(refreshList, 300);
+        var val = this.value;
+        timer = setTimeout(function() {
+            var url = new URL(window.location.href);
+            if (val.trim()) {
+                url.searchParams.set('search', val.trim());
+            } else {
+                url.searchParams.delete('search');
+            }
+            url.searchParams.delete('page');
+            window.location.href = url.toString();
+        }, 400);
     });
-
-    ['category', 'status', 'sort'].forEach(function(name) {
-        var el = document.querySelector('select[name="' + name + '"]');
-        if (el) el.addEventListener('change', refreshList);
-    });
-
-    var filterForm = productSearchInput.closest('form');
-    if (filterForm) {
-        filterForm.addEventListener('submit', function(e) {
-            e.preventDefault();
-            refreshList();
-        });
-        var resetLink = filterForm.querySelector('a.btn-secondary');
-        if (resetLink) {
-            resetLink.addEventListener('click', function(e) {
-                e.preventDefault();
-                productSearchInput.value = '';
-                ['category', 'status', 'sort'].forEach(function(name) {
-                    var el = document.querySelector('select[name="' + name + '"]');
-                    if (el) el.value = '';
-                });
-                refreshList();
-            });
-        }
-    }
+    var len = searchInput.value.length;
+    searchInput.setSelectionRange(len, len);
+    searchInput.focus();
 })();
-
-// ===== Undo riwayat file =====
-document.addEventListener('submit', function(e) {
-    var form = e.target.closest('.undo-history-form');
-    if (!form) return;
-    e.preventDefault();
-    var btn = form.querySelector('.undo-history-btn');
-    var name = (btn && btn.dataset.name) || 'file ini';
-    wwConfirm(
-        'Undo Riwayat File?',
-        'Perubahan dari file "' + name + '" akan dikembalikan. Lanjutkan?',
-        function() { form.submit(); },
-        { confirmText: 'Ya, Undo', confirmColor: '#2563eb' }
-    );
-});
-
-// Inisialisasi
-bindTableEvents();
 </script>
 @endpush
