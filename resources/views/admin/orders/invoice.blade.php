@@ -82,6 +82,7 @@
         /* Receipt wrapper — width controlled by JS */
         .receipt {
             width: 58mm;
+            font-family: Arial, Helvetica, sans-serif;
             font-size: 12px;
             line-height: 1.5;
             color: #000;
