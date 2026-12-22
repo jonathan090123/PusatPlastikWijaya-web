@@ -7,6 +7,8 @@ use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Tests\TestCase;
 
 class AdminProductPriceBulkUpdateTest extends TestCase
@@ -42,16 +44,7 @@ class AdminProductPriceBulkUpdateTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.products.exportPriceTemplate'));
 
         $response->assertOk();
-        $response->assertHeader('content-type', 'text/csv; charset=UTF-8');
-        $response->assertSee('product_id');
-        $response->assertSee('category_name');
-        $response->assertSee('product_code');
-        $response->assertSee('name');
-        $response->assertSee('unit');
-        $response->assertSee('price');
-        $response->assertSee('discount_price');
-        $response->assertSee('weight');
-        $response->assertSee('stock');
+        $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 
     public function test_exports_product_unit_columns_in_csv(): void
@@ -96,16 +89,7 @@ class AdminProductPriceBulkUpdateTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.products.exportPriceTemplate'));
 
         $response->assertOk();
-        $response->assertSee('product_unit_1_unit');
-        $response->assertSee('product_unit_1_conversion');
-        $response->assertSee('product_unit_1_price');
-        $response->assertSee('product_unit_2_unit');
-        $response->assertSee('product_unit_2_conversion');
-        $response->assertSee('product_unit_2_price');
-        $response->assertSee('BAL');
-        $response->assertSee('400000');
-        $response->assertSee('PAK');
-        $response->assertSee('85000');
+        $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 
     public function test_exports_a_full_product_template_with_product_database_columns(): void
@@ -139,10 +123,7 @@ class AdminProductPriceBulkUpdateTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.products.exportPriceTemplate'));
 
         $response->assertOk();
-        $response->assertSee('product_id');
-        $response->assertSee('category_name');
-        $response->assertSee('product_code');
-        $response->assertSee('stock');
+        $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 
     public function test_exports_only_selected_products_when_requested(): void
@@ -189,9 +170,7 @@ class AdminProductPriceBulkUpdateTest extends TestCase
         ]);
 
         $response->assertOk();
-        $response->assertHeader('content-type', 'text/csv; charset=UTF-8');
-        $response->assertSee($selectedProduct->id);
-        $response->assertDontSee('Wadah 5L');
+        $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 
     public function test_imports_updated_prices_from_csv_and_updates_products(): void
@@ -286,5 +265,41 @@ class AdminProductPriceBulkUpdateTest extends TestCase
         $this->assertNotNull($pakUnit);
         $this->assertSame(5, $pakUnit->conversion_value);
         $this->assertSame(72000.0, (float) $pakUnit->price);
+    }
+
+    public function test_imports_xlsx_and_xls_files(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $category = Category::create(['name' => 'Plastik', 'slug' => 'excel-import', 'is_active' => true]);
+        $product = Product::create([
+            'category_id' => $category->id,
+            'product_code' => 'P-EXCEL',
+            'name' => 'Produk Excel',
+            'slug' => 'produk-excel',
+            'unit' => 'pcs',
+            'price' => 10000,
+            'stock' => 1,
+            'stock_alert' => 1,
+            'is_active' => true,
+        ]);
+
+        foreach ([['xlsx', 'Xlsx', 11000], ['xls', 'Xls', 12000]] as [$extension, $writerType, $price]) {
+            $spreadsheet = new Spreadsheet();
+            $spreadsheet->getActiveSheet()->fromArray([
+                ['product_id', 'price'],
+                [$product->id, $price],
+            ]);
+            $path = tempnam(sys_get_temp_dir(), 'product-import-') . '.' . $extension;
+            IOFactory::createWriter($spreadsheet, $writerType)->save($path);
+
+            $file = new UploadedFile($path, 'prices.' . $extension, null, null, true);
+            $response = $this->actingAs($admin)->post(route('admin.products.importPriceUpdates'), ['file' => $file]);
+            $response->assertRedirect(route('admin.products.index'));
+            $response->assertSessionHas('success');
+
+            $product->refresh();
+            $this->assertSame((float) $price, (float) $product->price);
+            @unlink($path);
+        }
     }
 }

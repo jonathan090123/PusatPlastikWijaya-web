@@ -17,13 +17,13 @@
             <input type="hidden" name="status" value="{{ request('status') }}">
             <input type="hidden" name="sort" value="{{ request('sort', 'newest') }}">
             <button type="submit" class="header-btn header-export">
-                <i class="fas fa-file-csv"></i> Export Produk
+                <i class="fas fa-file-excel"></i> Export Produk
             </button>
         </form>
 
         <form id="importFormHeader" action="{{ route('admin.products.importPriceUpdates') }}" method="POST" enctype="multipart/form-data" style="margin:0;">
             @csrf
-            <input type="file" id="priceFileHeader" name="file" accept=".csv,text/csv" style="display:none;">
+            <input type="file" id="priceFileHeader" name="file" accept=".csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;">
             <button type="button" id="importBtnHeader" class="header-btn header-import">
                 <i class="fas fa-upload"></i> Import Produk
             </button>
@@ -48,7 +48,7 @@
                                             <form action="{{ route('admin.products.undoFileHistory') }}" method="POST" style="margin:0;">
                                                 @csrf
                                                 <input type="hidden" name="history_id" value="{{ $item['id'] }}">
-                                                <button type="submit" class="btn btn-sm btn-outline-secondary" style="padding:0.2rem 0.5rem; font-size:0.75rem;">
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary undo-file-btn" data-filename="{{ $item['filename'] }}" style="padding:0.2rem 0.5rem; font-size:0.75rem;">
                                                     <i class="fas fa-undo"></i> Undo
                                                 </button>
                                             </form>
@@ -69,7 +69,7 @@
 
 {{-- Info Text --}}
 <div style="font-size:0.85rem; color:var(--gray-600); margin-bottom:1rem; padding:0 0.5rem;">
-    <i class="fas fa-info-circle"></i> Untuk export seluruh produk di kategori tertentu, pilih kategori di filter yang sesuai.
+    <i class="fas fa-info-circle"></i> Export menggunakan <strong>.xlsx</strong>; import mendukung <strong>.csv</strong>, <strong>.xlsx</strong>, dan <strong>.xls</strong>. Untuk export seluruh produk di kategori tertentu, pilih kategori di filter yang sesuai.
 </div>
 
 {{-- Filters --}}
@@ -523,6 +523,20 @@ function bulkToggle(status) {
 
 // Delete confirm
 document.addEventListener('click', function(e) {
+    var undoBtn = e.target.closest('.undo-file-btn');
+    if (undoBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        var undoForm = undoBtn.closest('form');
+        var filename = undoBtn.dataset.filename || 'file ini';
+        wwConfirm(
+            'Batalkan import?',
+            'Perubahan dari file "' + filename + '" akan dikembalikan dan tidak dapat dibatalkan dari aksi ini.',
+            function() { undoForm.submit(); }
+        );
+        return;
+    }
+
     var btn = e.target.closest('.delete-btn');
     if (!btn) return;
     var form = btn.closest('.delete-form');

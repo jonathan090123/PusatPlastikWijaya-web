@@ -10,6 +10,11 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 class AdminProductController extends Controller
 {
@@ -337,7 +342,7 @@ class AdminProductController extends Controller
 
         $products = $query->with('category', 'productUnits')->select(['id', 'category_id', 'product_code', 'name', 'unit', 'price', 'discount_price', 'weight', 'stock'])->get();
 
-        // Build filename: export-product-(kategori)-(tanggal-jam).csv
+        // Build filename: export-product-(kategori)-(tanggal-jam).xlsx
         $filename = 'export-product';
         if ($request->filled('category')) {
             $category = Category::find($request->category);
@@ -345,19 +350,13 @@ class AdminProductController extends Controller
                 $filename .= '-' . strtolower(str_replace(' ', '-', $category->name));
             }
         }
-        $filename .= '-' . now()->format('Ymd-His') . '.csv';
-        $handle = fopen('php://temp', 'r+');
+        $filename .= '-' . now()->format('Ymd-His') . '.xlsx';
 
         $maxUnits = $products->max(fn ($p) => $p->productUnits->count());
 
-        $emptyCols = array_fill(0, 9 + $maxUnits * 3, '');
-        fputcsv($handle, array_merge(
-            ['Export data produk - isi kolom yang ingin diubah, bagian kosong akan dipertahankan.'],
-            array_slice($emptyCols, 1)
-        ));
-
         $headers = [
             'product_id',
+            'category_id',
             'category_name',
             'product_code',
             'name',
@@ -372,45 +371,9 @@ class AdminProductController extends Controller
             $headers[] = "product_unit_{$i}_conversion";
             $headers[] = "product_unit_{$i}_price";
         }
-        fputcsv($handle, $headers);
-
-        foreach ($products as $product) {
-            $row = [
-                $product->id,
-                $product->category->name ?? '',
-                $product->product_code ?? '',
-                $product->name,
-                $product->unit,
-                (float) $product->price,
-                $product->discount_price ?? '',
-                $product->weight ?? '',
-                $product->stock,
-            ];
-            $units = $product->productUnits->values();
-            for ($i = 0; $i < $maxUnits; $i++) {
-                if (isset($units[$i])) {
-                    $row[] = $units[$i]->unit;
-                    $row[] = $units[$i]->conversion_value;
-                    $row[] = (float) $units[$i]->price;
-                } else {
-                    $row[] = '';
-                    $row[] = '';
-                    $row[] = '';
-                }
-            }
-            fputcsv($handle, $row);
-        }
-
-        rewind($handle);
-        $csv = stream_get_contents($handle);
-        fclose($handle);
-
         $this->pushFileHistory('export', $filename, $products->count());
-
-        return response($csv, 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
-        ]);
+        return $this->downloadProductsXlsx($products, $filename, $headers,
+            'Export data produk - isi kolom yang ingin diubah, bagian kosong akan dipertahankan.');
     }
 
     public function exportSelected(Request $request)
@@ -427,7 +390,7 @@ class AdminProductController extends Controller
             ->orderBy('name')
             ->get();
 
-        // Build filename: export-product-(kategori)-(tanggal-jam).csv
+        // Build filename: export-product-(kategori)-(tanggal-jam).xlsx
         $filename = 'export-product';
         $uniqueCategories = $products->pluck('category_id')->unique();
         if ($uniqueCategories->count() === 1) {
@@ -436,19 +399,13 @@ class AdminProductController extends Controller
                 $filename .= '-' . strtolower(str_replace(' ', '-', $category->name));
             }
         }
-        $filename .= '-' . now()->format('Ymd-His') . '.csv';
-        $handle = fopen('php://temp', 'r+');
+        $filename .= '-' . now()->format('Ymd-His') . '.xlsx';
 
         $maxUnits = $products->max(fn ($p) => $p->productUnits->count());
 
-        $emptyCols = array_fill(0, 9 + $maxUnits * 3, '');
-        fputcsv($handle, array_merge(
-            ['Export produk terpilih - isi kolom yang ingin diubah, bagian kosong akan dipertahankan.'],
-            array_slice($emptyCols, 1)
-        ));
-
         $headers = [
             'product_id',
+            'category_id',
             'category_name',
             'product_code',
             'name',
@@ -463,81 +420,32 @@ class AdminProductController extends Controller
             $headers[] = "product_unit_{$i}_conversion";
             $headers[] = "product_unit_{$i}_price";
         }
-        fputcsv($handle, $headers);
-
-        foreach ($products as $product) {
-            $row = [
-                $product->id,
-                $product->category->name ?? '',
-                $product->product_code ?? '',
-                $product->name,
-                $product->unit,
-                (float) $product->price,
-                $product->discount_price ?? '',
-                $product->weight ?? '',
-                $product->stock,
-            ];
-            $units = $product->productUnits->values();
-            for ($i = 0; $i < $maxUnits; $i++) {
-                if (isset($units[$i])) {
-                    $row[] = $units[$i]->unit;
-                    $row[] = $units[$i]->conversion_value;
-                    $row[] = (float) $units[$i]->price;
-                } else {
-                    $row[] = '';
-                    $row[] = '';
-                    $row[] = '';
-                }
-            }
-            fputcsv($handle, $row);
-        }
-
-        rewind($handle);
-        $csv = stream_get_contents($handle);
-        fclose($handle);
-
         $this->pushFileHistory('export', $filename, $products->count());
-
-        return response($csv, 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
-        ]);
+        return $this->downloadProductsXlsx($products, $filename, $headers,
+            'Export produk terpilih - isi kolom yang ingin diubah, bagian kosong akan dipertahankan.');
     }
 
     public function importPriceUpdates(Request $request)
     {
         $request->validate([
-            'file' => 'required|file|mimes:csv,txt',
+            'file' => 'required|file|max:20480',
         ]);
+
+        $file = $request->file('file');
+        $extension = strtolower($file->getClientOriginalExtension());
+        if (!in_array($extension, ['csv', 'txt', 'xlsx', 'xls'], true)) {
+            return redirect()->route('admin.products.index')
+                ->with('error', 'Format file tidak didukung. Gunakan .csv, .xlsx, atau .xls.');
+        }
+
+        try {
+            [$normalizedHeader, $dataRows] = $this->parseImportRows($file->getRealPath(), $extension);
+        } catch (\RuntimeException $e) {
+            return redirect()->route('admin.products.index')->with('error', $e->getMessage());
+        }
 
         $beforeSnapshot = [];
         $historyUpdates = [];
-
-        $path = $request->file('file')->getRealPath();
-        $handle = fopen($path, 'r');
-
-        if ($handle === false) {
-            return redirect()->route('admin.products.index')
-                ->with('error', 'File tidak dapat dibaca.');
-        }
-
-        $header = fgetcsv($handle);
-        if ($header === false) {
-            fclose($handle);
-            return redirect()->route('admin.products.index')
-                ->with('error', 'File kosong atau tidak valid.');
-        }
-
-        $normalizedHeader = array_map(fn ($value) => trim((string) $value), $header);
-        if (!in_array('product_id', $normalizedHeader, true)) {
-            $header = fgetcsv($handle);
-            if ($header === false) {
-                fclose($handle);
-                return redirect()->route('admin.products.index')
-                    ->with('error', 'File kosong atau tidak valid.');
-            }
-            $normalizedHeader = array_map(fn ($value) => trim((string) $value), $header);
-        }
 
         // Detect product_unit columns in header
         $productUnitCols = [];
@@ -555,7 +463,7 @@ class AdminProductController extends Controller
             DB::beginTransaction();
 
             $rowNumber = 1;
-            while (($row = fgetcsv($handle)) !== false) {
+            foreach ($dataRows as $row) {
                 $rowNumber++;
                 if (empty(array_filter($row, fn ($value) => $value !== null && $value !== ''))) {
                     continue;
@@ -687,11 +595,8 @@ class AdminProductController extends Controller
             DB::commit();
         } catch (\Exception $e) {
             DB::rollBack();
-            fclose($handle);
             return redirect()->route('admin.products.index')
                 ->with('error', 'Gagal mengimpor data harga: ' . $e->getMessage());
-        } finally {
-            fclose($handle);
         }
 
         $message = 'Berhasil memperbarui ' . $updatedCount . ' produk.';
@@ -708,13 +613,100 @@ class AdminProductController extends Controller
             ]);
         }
 
-        $this->pushFileHistory('import', $request->file('file')->getClientOriginalName(), $updatedCount, [
+        $this->pushFileHistory('import', $file->getClientOriginalName(), $updatedCount, [
             'updates' => $historyUpdates,
             'before' => $beforeSnapshot,
         ]);
 
         return redirect()->route('admin.products.index')
             ->with('success', $message . ' Anda dapat mengurungkan perubahan ini jika perlu.');
+    }
+
+    private function downloadProductsXlsx($products, string $filename, array $headers, string $infoNote)
+    {
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Produk');
+        $lastColumn = Coordinate::stringFromColumnIndex(count($headers));
+
+        $sheet->fromArray([$infoNote], null, 'A1');
+        $sheet->mergeCells("A1:{$lastColumn}1");
+        $sheet->fromArray([$headers], null, 'A2');
+        $sheet->getStyle("A2:{$lastColumn}2")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1E40AF']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT],
+        ]);
+        $sheet->freezePane('A3');
+
+        $rowNumber = 3;
+        $maxUnits = $products->max(fn ($product) => $product->productUnits->count());
+        foreach ($products as $product) {
+            $row = [
+                $product->id,
+                $product->category_id,
+                $product->category->name ?? '',
+                $product->product_code ?? '',
+                $product->name,
+                $product->unit,
+                (float) $product->price,
+                $product->discount_price ?? '',
+                $product->weight ?? '',
+                $product->stock,
+            ];
+            $units = $product->productUnits->values();
+            for ($i = 0; $i < $maxUnits; $i++) {
+                $row[] = $units[$i]->unit ?? '';
+                $row[] = $units[$i]->conversion_value ?? '';
+                $row[] = isset($units[$i]) ? (float) $units[$i]->price : '';
+            }
+            $sheet->fromArray([$row], null, 'A' . $rowNumber++);
+        }
+
+        for ($i = 1; $i <= count($headers); $i++) {
+            $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($i))->setWidth(18);
+        }
+
+        $writer = IOFactory::createWriter($spreadsheet, 'Xlsx');
+        return response()->streamDownload(
+            fn () => $writer->save('php://output'),
+            preg_replace('/\.(csv|xls|xlsx)$/i', '', $filename) . '.xlsx',
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+        );
+    }
+
+    private function parseImportRows(string $path, string $extension): array
+    {
+        if (in_array($extension, ['xlsx', 'xls'], true)) {
+            $rows = IOFactory::load($path)->getActiveSheet()->toArray(null, true, false, false);
+        } else {
+            $handle = fopen($path, 'r');
+            if ($handle === false) {
+                throw new \RuntimeException('File tidak dapat dibaca.');
+            }
+            $rows = [];
+            while (($row = fgetcsv($handle)) !== false) {
+                $rows[] = $row;
+            }
+            fclose($handle);
+        }
+
+        $headerIndex = null;
+        foreach ($rows as $index => $row) {
+            $header = array_map(fn ($value) => trim((string) $value), (array) $row);
+            if (in_array('product_id', $header, true)) {
+                $headerIndex = $index;
+                break;
+            }
+        }
+        if ($headerIndex === null) {
+            throw new \RuntimeException('File kosong atau header product_id tidak ditemukan.');
+        }
+
+        return [
+            array_map(fn ($value) => trim((string) $value), (array) $rows[$headerIndex]),
+            array_slice($rows, $headerIndex + 1),
+        ];
     }
 
     public function applyFileHistory(Request $request)
