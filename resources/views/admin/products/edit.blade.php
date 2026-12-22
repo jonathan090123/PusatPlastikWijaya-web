@@ -16,6 +16,17 @@
             @csrf
             @method('PUT')
 
+            @if($errors->any())
+                <div class="alert alert-danger" role="alert">
+                    <strong>Produk belum diperbarui. Periksa kembali:</strong>
+                    <ul style="margin:0.5rem 0 0 1.25rem;">
+                        @foreach($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
             <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem;">
                 <div class="form-group">
                     <label><i class="fas fa-box"></i> Nama Produk <span style="color:var(--danger);">*</span></label>
@@ -131,7 +142,7 @@
                                 <option value="{{ $u }}" {{ $cuUnit == $u ? 'selected' : '' }}>{{ $u }}</option>
                             @endforeach
                         </select>
-                        <input type="number" name="conversion_units[{{ $i }}][conversion_value]" value="{{ $cuConv }}" placeholder="1 satuan ini = ? satuan dasar" min="1">
+                        <input type="number" name="conversion_units[{{ $i }}][conversion_value]" value="{{ $cuConv }}" placeholder="1 satuan ini = ? satuan dasar" min="1" step="0.01">
                         <input type="number" name="conversion_units[{{ $i }}][price]" value="{{ $cuPrice }}" placeholder="Harga satuan ini (Rp)" min="1" step="1">
                         <button type="button" onclick="this.closest('.cu-row').remove()" class="btn btn-icon btn-danger" title="Hapus"><i class="fas fa-times"></i></button>
                     </div>
@@ -154,7 +165,8 @@
                         </button>
                     </div>
                 @endif
-                <input type="file" name="image" accept="image/*" id="imageInput">
+                <input type="file" name="image" accept=".jpg,.jpeg,.png,.webp" id="imageInput">
+                <small style="display:block; margin-top:0.375rem; color:var(--gray-500);">Format JPG, JPEG, PNG, atau WEBP. Maksimal 10 MB.</small>
                 <div id="imagePreview" style="margin-top:0.75rem; display:none;">
                     <img src="" alt="Preview" style="max-width:200px; border-radius:var(--radius); border:2px solid var(--gray-200);">
                     <p style="font-size:0.8rem; color:var(--gray-500); margin-top:0.25rem;">Gambar baru</p>
@@ -289,7 +301,7 @@ document.getElementById('addConvUnit').addEventListener('click', function() {
         <select name="conversion_units[${cuIndex}][unit]">
             ${cuUnits.map(u => `<option value="${u}">${u}</option>`).join('')}
         </select>
-        <input type="number" name="conversion_units[${cuIndex}][conversion_value]" placeholder="1 satuan ini = ? satuan dasar" min="1">
+        <input type="number" name="conversion_units[${cuIndex}][conversion_value]" placeholder="1 satuan ini = ? satuan dasar" min="1" step="0.01">
         <input type="number" name="conversion_units[${cuIndex}][price]" placeholder="Harga satuan ini (Rp)" min="1" step="1">
         <button type="button" onclick="this.closest('.cu-row').remove()" class="btn btn-icon btn-danger" title="Hapus"><i class="fas fa-times"></i></button>
     `;
